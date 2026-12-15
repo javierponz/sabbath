@@ -5,9 +5,9 @@ description: >-
   on your phone, pauses its own scheduled jobs, keeps you company in anything but work, sets aside what can
   wait, and when the rest ends sends one gentle digest while the jobs catch up. /sabbath ox when something
   truly can't wait.
-author: Javier Ponz (ponzgpt)
+author: Javier Ponz (javierponz)
 license: MIT
-homepage: https://github.com/ponzgpt/sabbath
+homepage: https://github.com/javierponz/sabbath
 tags: [wellbeing, rest, focus, cron, desktop, gateway]
 manifest_version: 2
 requires_hermes: ">=0.23.0"

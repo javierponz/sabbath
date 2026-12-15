@@ -1,5 +1,5 @@
 # sabbath
-Hermes Agent plugin: a weekly day of rest kept with your agent (goodnight, its cron jobs sleep, work set aside, one digest). Entry for the Nous Hermes Agent Plugin Hackathon (due 2026-11-11 17:00 EST). Live: https://github.com/ponzgpt/sabbath
+Hermes Agent plugin: a weekly day of rest kept with your agent (goodnight, its cron jobs sleep, work set aside, one digest). Entry for the Nous Hermes Agent Plugin Hackathon (due 2026-11-11 17:00 EST). Live: https://github.com/javierponz/sabbath
 
 ## Commands
 - Check (before every commit and push): `./scripts/check.sh`

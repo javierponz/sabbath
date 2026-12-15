@@ -31,11 +31,11 @@ You don't have to wait for Saturday. On the Sabbath page, click **Try a two-minu
 ## Install
 
 ```bash
-hermes plugins install ponzgpt/sabbath
+hermes plugins install javierponz/sabbath
 hermes plugins enable sabbath
 ```
 
-Or, in Hermes Desktop: **Capabilities › Plugins › Install from GitHub › `ponzgpt/sabbath`**. The agent half installs into your Hermes, and the page installs into Desktop. If a gateway is already running, restart it (`hermes gateway restart`) so your phone chats pick up `/sabbath`.
+Or, in Hermes Desktop: **Capabilities › Plugins › Install from GitHub › `javierponz/sabbath`**. The agent half installs into your Hermes, and the page installs into Desktop. If a gateway is already running, restart it (`hermes gateway restart`) so your phone chats pick up `/sabbath`.
 
 Then:
 
@@ -76,6 +76,6 @@ ln -s "$PWD" ~/.hermes/plugins/sabbath && hermes plugins enable sabbath
 
 `sabbath_core.py` holds all the logic as pure functions (the weekly window, beginning and ending a rest, the basket, the digest) and is tested without Hermes. `sabbath_store.py` does the I/O, and `__init__.py` connects it to Hermes.
 
-A companion to [Psychopomp](https://github.com/ponzgpt/psychopomp), from the same author: Hermes keeping your story, and keeping your rest.
+A companion to [Psychopomp](https://github.com/javierponz/psychopomp), from the same author: Hermes keeping your story, and keeping your rest.
 
 MIT © Javier Ponz. Written with AI agents; specified and tested by a human.

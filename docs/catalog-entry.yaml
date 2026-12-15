@@ -1,6 +1,6 @@
 # Copy to NousResearch/hermes-agent as plugin-catalog/sabbath.yaml; replace SHA (sha + image URLs) with the pushed commit.
 name: sabbath
-repo: https://github.com/ponzgpt/sabbath
+repo: https://github.com/javierponz/sabbath
 sha: SHA
 description: >-
   Your agent never rests. Now it rests with you. Once a week (say Saturday 18:00, for 24 hours) Hermes keeps a
@@ -13,16 +13,16 @@ description: >-
   cronjob_manage tool and delivers each message by running Hermes' own `hermes send` CLI (text over stdin), its
   only subprocess; stores its state in plain text under
   $HERMES_HOME/plugin-data/sabbath.
-maintainer: ponzgpt
+maintainer: javierponz
 tier: community
 category: general
 requires_hermes: ">=0.23.0"
-docs_url: https://github.com/ponzgpt/sabbath
+docs_url: https://github.com/javierponz/sabbath
 version: "0.2.0"
-image: https://raw.githubusercontent.com/ponzgpt/sabbath/SHA/docs/screenshots/banner.png
+image: https://raw.githubusercontent.com/javierponz/sabbath/SHA/docs/screenshots/banner.png
 screenshots:
-  - https://raw.githubusercontent.com/ponzgpt/sabbath/SHA/docs/screenshots/page.png
-  - https://raw.githubusercontent.com/ponzgpt/sabbath/SHA/docs/screenshots/resting.png
+  - https://raw.githubusercontent.com/javierponz/sabbath/SHA/docs/screenshots/page.png
+  - https://raw.githubusercontent.com/javierponz/sabbath/SHA/docs/screenshots/resting.png
 platforms: [linux, macos]
 capabilities:
   provides_tools: [sabbath_set_aside, sabbath_status]
