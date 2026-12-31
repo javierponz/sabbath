@@ -1,7 +1,7 @@
 """Sabbath, the pure logic: the weekly window, beginning and ending a rest, the basket, the digest.
 
-No I/O here. Functions take the state dict (and the current time) and return *actions* for
-``sabbath_store.perform``: ``{"type": "send"|"pause"|"resume", ...}``. Tested without Hermes.
+No I/O here. Functions take the state dict (and the current time) and return the messages to send
+(``{"target", "text"}``); the store makes the cron jobs match ``rest``. Tested without Hermes.
 """
 
 from __future__ import annotations
@@ -27,6 +27,7 @@ def new_state() -> dict:
         "tz": "",                               # IANA name; "" = the host's local time
         "keep_running": [],                     # cron job ids or names that never rest
         "rest": None,                           # the rest in progress
+        "resting_jobs": {},                     # job id -> {paused_at, tries}: what Sabbath paused and must wake
         "ended_window": 0.0,                    # start of a weekly window ended early (don't restart it)
         "history": [],
         "log": [],
@@ -42,7 +43,7 @@ def _name(state: dict) -> str:
 
 
 def _send(targets: list, text: str) -> list:
-    return [{"type": "send", "target": t, "text": text} for t in targets]
+    return [{"target": t, "text": text} for t in targets]
 
 
 def plural(n: int, one: str, many: str | None = None) -> str:
@@ -112,11 +113,12 @@ def _keeps_running(state: dict, job: dict) -> bool:
 
 def begin(state: dict, now: float, ends_at: float, jobs: list, kind: str = "weekly") -> list:
     """Begin a rest: Hermes's own scheduled jobs rest too, and Hermes says goodnight on your channel.
-    ``jobs`` is Hermes's list of runnable cron jobs ({id, name, schedule})."""
+    ``jobs`` is Hermes's list of runnable cron jobs ({id, name, schedule, once}). One-time jobs keep running:
+    Hermes can't wake one whose moment has passed, so a paused reminder would be lost."""
     if state["rest"]:
         return []
     held = [{"id": j["id"], "name": j.get("name") or j["id"], "schedule": j.get("schedule", "")}
-            for j in jobs if j.get("id") and not _keeps_running(state, j)]
+            for j in jobs if j.get("id") and not j.get("once") and not _keeps_running(state, j)]
     state["rest"] = {"started_at": now, "ends_at": ends_at, "kind": kind, "held": held,
                      "basket": state.pop("loose_basket", []), "ox": [], "ox_until": 0.0}
     _log(state, now, f"Rest began ({kind}); {plural(len(held), 'scheduled job')} resting until {when(state, ends_at, now)}.")
@@ -126,7 +128,7 @@ def begin(state: dict, now: float, ends_at: float, jobs: list, kind: str = "week
     text = ("🕯 Your Sabbath begins" + (" (a two-minute one, to see how it works)" if kind == "try" else "") + ". "
             f"The week's work is done{name}. Until {when(state, ends_at, now)} I'll keep quiet:{jobs_line} "
             "anything that comes up, we'll set aside for after. Go and be with the people you love.")
-    return [{"type": "pause", "jobs": held, "until": ends_at}] + _send(state["owner"]["channels"], text)
+    return _send(state["owner"]["channels"], text)
 
 
 def end(state: dict, now: float, early: bool = False) -> list:
@@ -147,7 +149,7 @@ def end(state: dict, now: float, early: bool = False) -> list:
         "held": len(rest["held"]), "basket": len(rest["basket"]), "ox": len(rest["ox"]),
     }])[-HISTORY_KEEP:]
     _log(state, now, f"Rest ended{' early' if early else ''} after {span(now - rest['started_at'])}.")
-    return [{"type": "resume", "jobs": rest["held"]}] + _send(state["owner"]["channels"], digest(state, rest, now))
+    return _send(state["owner"]["channels"], digest(state, rest, now))
 
 
 def digest(state: dict, rest: dict, now: float) -> str:
@@ -228,17 +230,16 @@ def context(state: dict, now: float) -> str | None:
 
 def public_view(state: dict, now: float | None = None) -> dict:
     now = time.time() if now is None else now
-    v = {k: state[k] for k in ("keeping", "owner", "begins", "hours", "tz", "keep_running", "history", "log")}
+    v = {k: state[k] for k in ("keeping", "owner", "hours", "keep_running", "history", "log")}
     try:
         start, finish = window(state, now)
         v["window"] = {"start": start, "end": finish, "start_label": when(state, start, now),
-                       "end_label": when(state, finish, now), "weekday": parse_begins(state["begins"])[0]}
+                       "end_label": when(state, finish, now)}
     except ValueError as exc:
         v["window"] = {"error": str(exc)}
     rest = state["rest"]
     v["rest"] = None if not rest else {**rest, "ends_label": when(state, rest["ends_at"], now),
-                                       "left": max(0.0, rest["ends_at"] - now), "ox_active": rest["ox_until"] > now}
+                                       "ox_active": rest["ox_until"] > now}
     v["hours_rested"] = round(sum(h["ended_at"] - h["started_at"] for h in state["history"]) / 3600, 1)
     v["loose_basket"] = state.get("loose_basket", [])
-    v["now"] = now
     return v

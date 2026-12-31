@@ -1,5 +1,5 @@
 name: sabbath
-version: "0.2.0"
+version: "0.3.0"
 description: >-
   Your agent never rests. Now it rests with you. Once a week Hermes keeps a day of rest: it says goodnight
   on your phone, pauses its own scheduled jobs, keeps you company in anything but work, sets aside what can
@@ -10,7 +10,7 @@ license: MIT
 homepage: https://github.com/javierponz/sabbath
 tags: [wellbeing, rest, focus, cron, desktop, gateway]
 manifest_version: 2
-requires_hermes: ">=0.23.0"
+requires_hermes: ">=1.1.0"
 provides_tools: [sabbath_set_aside, sabbath_status]
 provides_hooks: [pre_llm_call]
 config_schema:

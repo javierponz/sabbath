@@ -1,53 +1,52 @@
-"""send_to goes through the public `hermes send` CLI: text over stdin, failures raised."""
+"""send_to goes through the public `hermes send` CLI: text over stdin, this profile's bot, failures raised."""
 
 import os
-import stat
-import sys
 import tempfile
 import unittest
+from types import SimpleNamespace
 from unittest import mock
 from pathlib import Path
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from support import FakeCli
 
-import sabbath_store as store  # noqa: E402
+from sabbath_store import Store
 
 FAKE = """#!/bin/sh
 cat > "$(dirname "$0")/stdin.txt"
 echo "$@" > "$(dirname "$0")/args.txt"
-if [ "$3" = "telegram:fail" ]; then echo '{"error": "Platform not configured"}'; exit 1; fi
+case "$*" in *telegram:fail*) echo '{"error": "Platform not configured"}'; exit 1;; esac
 echo '{"success": true}'
 """
 
 
+def services(prefix="hermes"):
+    home = tempfile.mkdtemp()
+    return SimpleNamespace(data_dir=Path(home, "data"), profile_home=home, cli_prefix=prefix)
+
+
 class SendTo(unittest.TestCase):
     def setUp(self):
-        self.dir = tempfile.mkdtemp()
-        exe = Path(self.dir, "hermes")
-        exe.write_text(FAKE)
-        exe.chmod(exe.stat().st_mode | stat.S_IEXEC)
-        self.path = os.environ["PATH"]
-        os.environ["PATH"] = self.dir + os.pathsep + self.path
-
-    def tearDown(self):
-        os.environ["PATH"] = self.path
+        self.cli = FakeCli(FAKE)
+        self.addCleanup(self.cli.close)
 
     def test_text_goes_over_stdin_not_argv(self):
-        store.send_to("telegram:111", "Goodnight stays out of ps")
-        self.assertEqual(Path(self.dir, "stdin.txt").read_text(), "Goodnight stays out of ps")
-        args = Path(self.dir, "args.txt").read_text()
-        self.assertEqual(args.split(), ["send", "--to", "telegram:111", "--json"])
-        self.assertNotIn("Goodnight", args)
+        Store(services()).send_to("telegram:111", "Private words stay out of ps")
+        self.assertEqual((self.cli.dir / "stdin.txt").read_text(), "Private words stay out of ps")
+        self.assertEqual((self.cli.dir / "args.txt").read_text().split(), ["send", "--to", "telegram:111", "--json"])
+
+    def test_a_named_profile_sends_from_its_own_bot(self):
+        Store(services("hermes -p work")).send_to("telegram:111", "x")
+        self.assertEqual((self.cli.dir / "args.txt").read_text().split()[:3], ["-p", "work", "send"])
 
     def test_failure_raises_with_the_reason(self):
         with self.assertRaisesRegex(RuntimeError, "not configured"):
-            store.send_to("telegram:fail", "x")
+            Store(services()).send_to("telegram:fail", "x")
 
     def test_missing_cli_raises(self):
         os.environ["PATH"] = tempfile.mkdtemp()
         with mock.patch("importlib.util.find_spec", return_value=None), \
                 self.assertRaisesRegex(RuntimeError, "not on PATH"):
-            store.send_to("telegram:111", "x")
+            Store(services()).send_to("telegram:111", "x")
 
 
 if __name__ == "__main__":

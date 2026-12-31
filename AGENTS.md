@@ -4,10 +4,13 @@ Hermes Agent plugin: a weekly day of rest kept with your agent (goodnight, its c
 ## Commands
 - Check (before every commit and push): `./scripts/check.sh`
 - Dev: `ln -s "$PWD" ~/.hermes/plugins/sabbath && hermes plugins enable sabbath`
-- Deploy: push to main, then bump `sha` in the catalog entry PR (`docs/catalog-entry.yaml` → NousResearch/hermes-agent `plugin-catalog/sabbath.yaml`)
+- Deploy: push to main, then bump `sha` in the catalog entry PR (NousResearch/hermes-agent `plugin-catalog/sabbath.yaml`)
+
+## Stack
+Python plugin SDK (`hermes_sdk`, Hermes >=1.1.0): no `register(ctx)`, no Hermes internals. After changing tools or hooks run `hermes plugins manifest .`. Nous catalog CI rejects non-SDK plugins from 2027-01-31.
 
 ## Non-negotiables
-1. Resume only the jobs Sabbath paused (reason "Sabbath"); a job the user paused stays paused. Tested in `tests/test_core.py`.
+1. Resume only the jobs Sabbath paused and nobody touched since (same `paused_at`); a job the user paused stays paused. Never hold one-time jobs. Tested in `tests/test_cron.py`.
 2. Never consume or block a message: the rest is kept by Hermes's manners, not by refusing the user. `/sabbath ox` always works.
 3. Follow Nous' catalog rules (public surfaces where they exist, disclosures in README); not the usual technoir.cloud deploy rules.
 4. Tone: warm and hopeful, never preachy; one line about rest, never a lecture.

@@ -112,7 +112,7 @@ function Week({ s, now }) {
 
 const FLOW = [
   { icon: 'comment', t: 'Goodnight', p: 'Hermes writes to you on your phone: the week’s work is done.' },
-  { icon: 'debug-pause', t: 'Its jobs sleep', p: 'Hermes pauses its own scheduled jobs. Only the ones you exempt keep running.' },
+  { icon: 'debug-pause', t: 'Its jobs sleep', p: 'Hermes pauses its own repeating jobs. One-time reminders and the ones you exempt keep running.' },
   { icon: 'heart', t: 'Anything but work', p: 'Talk about people, meals, books, walks, prayer, play. What can wait is set aside.' },
   { icon: 'mail', t: 'Good morning', p: 'One gentle digest: what waited, what you set aside. The jobs catch up.' }
 ]
@@ -220,10 +220,10 @@ function Page({ ctx }) {
           h('span', { className: 'muted small' }, plural(jobs.length, 'scheduled job'))),
         jobs.length
           ? h('ul', { className: 'items' }, jobs.map(j => {
-            const ex = !r && (exempt.has(String(j.id).toLowerCase()) || exempt.has(String(j.name).toLowerCase()))
+            const ex = !r && (j.once || exempt.has(String(j.id).toLowerCase()) || exempt.has(String(j.name).toLowerCase()))
             return h('li', { key: j.id }, jsx(Codicon, { name: r ? 'debug-pause' : ex ? 'sync' : 'clock' }),
               h('span', null, j.name, h('div', { className: 'meta' }, j.schedule || '')),
-              ex ? jsx(Badge, { children: 'Never rests' }) : r ? jsx(Badge, { children: 'Asleep' }) : h('span'))
+              ex ? jsx(Badge, { children: j.once ? 'One-time' : 'Never rests' }) : r ? jsx(Badge, { children: 'Asleep' }) : h('span'))
           }))
           : h('div', { className: 'empty' }, 'Hermes has no scheduled jobs right now. When it does (a morning briefing, a newsletter digest), they sleep through your rest and catch up after.')),
 

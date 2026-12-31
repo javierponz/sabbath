@@ -10,9 +10,9 @@ jobs:
       - uses: actions/setup-node@v7
         with: { node-version: "22" }
       - uses: astral-sh/setup-uv@v7
-      - name: Install Hermes Agent v0.23.0 (editable, for its plugin validator)
+      - name: Install Hermes Agent v1.1.0, the oldest supported (for its SDK and plugin validator)
         run: |
-          git clone -q --depth 1 --branch v0.23.0 https://github.com/NousResearch/hermes-agent.git "$RUNNER_TEMP/hermes"
+          git clone -q --depth 1 --branch v1.1.0 https://github.com/NousResearch/hermes-agent.git "$RUNNER_TEMP/hermes"
           cd "$RUNNER_TEMP/hermes" && uv venv -q && uv pip install -q -e .
           echo "$RUNNER_TEMP/hermes/.venv/bin" >> "$GITHUB_PATH"
       - run: ./scripts/check.sh
