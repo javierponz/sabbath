@@ -60,12 +60,12 @@ class Cron(unittest.TestCase):
         return path.read_text().split("\n")[:-1] if path.exists() else []
 
     def begin(self):
-        with self.store.locked_state() as s:
+        with self.store.change() as s:
             core.begin(s, time.time(), time.time() + 3600, self.store.runnable_jobs())
         self.store.settle_jobs()
 
     def end(self):
-        with self.store.locked_state() as s:
+        with self.store.change() as s:
             core.end(s, time.time())
         self.store.settle_jobs()
 
@@ -112,17 +112,17 @@ class Cron(unittest.TestCase):
         for _ in range(WAKE_TRIES + 3):
             self.store.settle_jobs()
         self.assertEqual(self.calls().count("resume a"), 1 + 1 + WAKE_TRIES)
-        self.assertIn("hermes cron resume a", self.store.read_state()["log"][-1]["text"])
+        self.assertIn("hermes cron resume a", self.store.read()["log"][-1]["text"])
 
     def test_a_job_that_would_not_pause_is_not_in_the_digest(self):
         self.jobs(job("a"))
         (self.cli.dir / "broken").touch()
         self.begin()
-        self.assertEqual(self.store.read_state()["rest"]["held"], [])
+        self.assertEqual(self.store.read()["rest"]["held"], [])
 
     def test_a_rest_begun_by_0_2_still_wakes_its_jobs(self):
         self.jobs(job("a", paused_at="then", reason="Sabbath: resting until Sun 18:00"), job("mine", "then", "me"))
-        with self.store.locked_state() as s:
+        with self.store.change() as s:
             s["rest"] = {"started_at": 0, "ends_at": time.time() + 60, "kind": "weekly", "basket": [], "ox": [],
                          "ox_until": 0.0, "held": [{"id": "a", "name": "a"}, {"id": "mine", "name": "mine"}]}
         self.store.settle_jobs()

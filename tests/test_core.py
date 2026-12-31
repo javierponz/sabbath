@@ -47,9 +47,8 @@ class RestTest(unittest.TestCase):
         s = state(keep_running=["backup"])
         self.assertEqual(core.tick(s, at(2026, 11, 14, 17, 59), lambda: JOBS), [])
         acts = core.tick(s, at(2026, 11, 14, 18, 0), lambda: JOBS)
-        pause = [a for a in acts if a["type"] == "pause"][0]
-        self.assertEqual([j["id"] for j in pause["jobs"]], ["a1"])  # the backup never rests
-        hello = [a for a in acts if a["type"] == "send"][0]
+        self.assertEqual([j["id"] for j in s["rest"]["held"]], ["a1"])  # the backup never rests
+        hello = acts[0]
         self.assertEqual(hello["target"], "telegram:111")
         self.assertIn("Sabbath begins", hello["text"])
         self.assertIn("tomorrow 18:00", hello["text"])
@@ -59,8 +58,7 @@ class RestTest(unittest.TestCase):
         self.assertEqual(core.tick(s, at(2026, 11, 15, 17), lambda: JOBS), [])
 
         acts = core.tick(s, at(2026, 11, 15, 18, 0), lambda: JOBS)
-        self.assertEqual([j["id"] for j in acts[0]["jobs"]], ["a1"])  # wakes only what it paused
-        digest = acts[1]["text"]
+        digest = acts[0]["text"]
         self.assertIn("Reply to the landlord", digest)
         self.assertIn("24 hours", digest)
         self.assertIsNone(s["rest"])
@@ -93,14 +91,14 @@ class RestTest(unittest.TestCase):
         core.begin(s, t0, t0 + core.TRY_SECONDS, JOBS, kind="try")
         self.assertEqual(core.tick(s, t0 + 60, lambda: JOBS), [])
         acts = core.tick(s, t0 + core.TRY_SECONDS, lambda: JOBS)
-        self.assertIn("2 minutes", acts[1]["text"])
-        self.assertIn("Daily Download", acts[1]["text"])
-        self.assertIn("Taxes", acts[1]["text"])  # set aside before the rest, returned after it
+        self.assertIn("2 minutes", acts[0]["text"])
+        self.assertIn("Daily Download", acts[0]["text"])
+        self.assertIn("Taxes", acts[0]["text"])  # set aside before the rest, returned after it
 
     def test_plural_digest_quiet_rest(self):
         s = state()
         core.begin(s, 0.0, 3600.0, [], kind="now")
-        text = core.end(s, 3600.0)[1]["text"]
+        text = core.end(s, 3600.0)[0]["text"]
         self.assertIn("Nothing was waiting", text)
         self.assertNotIn("job(s)", text)
 

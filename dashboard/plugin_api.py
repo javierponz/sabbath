@@ -11,15 +11,12 @@ from hermes_sdk.services import DashboardServices
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import sabbath_core as core  # noqa: E402
-from sabbath_store import Store, doctor  # noqa: E402
+from sabbath_store import Store  # noqa: E402
 
 
 def _view(store: Store) -> dict:
-    with store.locked_state() as s:
-        v = core.public_view(s)
-        v["doctor"] = doctor(s)
-        v["jobs"] = [] if v["rest"] else store.runnable_jobs()
-        return v
+    v = core.public_view(store.read())
+    return {**v, "jobs": [] if v["rest"] else store.runnable_jobs()}
 
 
 class Backend:
@@ -38,10 +35,9 @@ class Backend:
         @router.post("/keep")
         def keep(body: dict):
             st = store()
-            with st.locked_state() as s:
+            with st.change() as s:
                 s["keeping"] = bool(body.get("keeping"))
                 core._log(s, time.time(), "Weekly rest on." if s["keeping"] else "Weekly rest off.")
-            st.notify_desktop()
             return _view(st)
 
         @router.post("/begin")
@@ -56,21 +52,17 @@ class Backend:
 
         @router.post("/ox")
         def ox(body: dict):
-            st = store()
-            with st.locked_state() as s:
+            with store().change() as s:
                 msg = core.ox(s, time.time(), body.get("why", ""))
-            st.notify_desktop()
             return {"message": msg}
 
         @router.post("/set-aside")
         def set_aside(body: dict):
-            st = store()
             try:
-                with st.locked_state() as s:
+                with store().change() as s:
                     item = core.set_aside(s, body.get("item", ""), time.time())
             except ValueError as exc:
                 raise HTTPException(status_code=400, detail=str(exc))
-            st.notify_desktop()
             return item
 
         return router

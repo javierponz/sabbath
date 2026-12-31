@@ -55,7 +55,7 @@ class PluginTest(unittest.TestCase):
         self.assertEqual(self.host().call_tool("sabbath_set_aside", {"item": " "}).message, "Nothing to set aside.")
 
     def test_settings_reach_the_state_and_the_file_is_private(self):
-        self.host().run_command("sabbath", "status")
+        self.host().run_command("sabbath", "keep")
         path = self.fakes.data_dir / "state.json"
         self.assertEqual(json.loads(path.read_text())["hours"], 12)
         self.assertEqual(stat.S_IMODE(path.stat().st_mode), 0o600)

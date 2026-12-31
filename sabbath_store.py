@@ -69,10 +69,10 @@ def doctor(state: dict) -> list:
     return issues
 
 
-def _split_here(actions: list, here: str) -> tuple[list, str]:
+def _split_here(messages: list, here: str) -> tuple[list, str]:
     """A message meant for the chat the command came from becomes the command's reply (no duplicate)."""
-    mine = [a for a in actions if a["type"] == "send" and here and a["target"] == here]
-    return [a for a in actions if a not in mine], "\n".join(a["text"] for a in mine)
+    mine = [m for m in messages if here and m["target"] == here]
+    return [m for m in messages if m not in mine], "\n".join(m["text"] for m in mine)
 
 
 def _write_private(path: Path, text: str) -> None:
@@ -108,32 +108,46 @@ class Store:
     # --- state ------------------------------------------------------------------
 
     @contextlib.contextmanager
-    def locked_state(self):
-        """Yield the state dict under an exclusive lock and save it on exit."""
+    def _lock(self):
         with open(self.dir / "state.lock", "w") as lock:
             fcntl.flock(lock, fcntl.LOCK_EX)
-            path = self.dir / "state.json"
-            try:
-                state = {**core.new_state(), **(json.loads(path.read_text(encoding="utf-8")) if path.exists() else {})}
-            except ValueError:
-                log.error("sabbath: state.json unreadable; keeping a copy and starting fresh")
-                path.rename(self.dir / f"state.broken.{int(time.time())}.json")
-                state = core.new_state()
+            yield
+
+    def _load(self) -> dict:
+        path = self.dir / "state.json"
+        try:
+            state = {**core.new_state(), **(json.loads(path.read_text(encoding="utf-8")) if path.exists() else {})}
+        except ValueError:
+            log.error("sabbath: state.json unreadable; keeping a copy and starting fresh")
+            path.rename(self.dir / f"state.broken.{int(time.time())}.json")
+            state = core.new_state()
+        try:
+            settings = {k: self._services.settings.get(k, default) for k, default in SETTINGS.items()}
+        except Exception as exc:  # noqa: BLE001 - the plugin was reloaded under us: keep the last settings
+            log.debug("sabbath: settings unavailable: %s", exc)
+        else:
+            apply_settings(state, settings)
+        return state
+
+    def read(self) -> dict:
+        with self._lock():
+            return self._load()
+
+    @contextlib.contextmanager
+    def change(self):
+        """Yield the state under an exclusive lock. If it changed, save it and refresh the Desktop page."""
+        with self._lock():
+            state = self._load()
+            before = json.dumps(state, indent=1)
             yield state
-            _write_private(path, json.dumps(state, indent=1))
-
-    def read_state(self) -> dict:
-        with self.locked_state() as s:
-            return json.loads(json.dumps(s))
-
-    def sync(self, state: dict) -> None:
-        apply_settings(state, {k: self._services.settings.get(k, default) for k, default in SETTINGS.items()})
-
-    def notify_desktop(self) -> None:
+            after = json.dumps(state, indent=1)
+            if after == before:
+                return
+            _write_private(self.dir / "state.json", after)
         try:
             self._services.events.emit("state.changed")
         except Exception as exc:  # noqa: BLE001 - the page also polls
-            log.debug("sabbath: page not notified: %s", exc)
+            log.debug("sabbath: page not refreshed: %s", exc)
 
     # --- Hermes's own scheduled jobs ------------------------------------------------
     # The SDK's cron service only reaches jobs this plugin created, and its tools service only works inside a
@@ -169,13 +183,12 @@ class Store:
         Safe to repeat, so a crash or a failed command is made good on the next tick."""
         with open(self.dir / "cron.lock", "w") as lock:
             fcntl.flock(lock, fcntl.LOCK_EX)
-            state = self.read_state()
+            state = self.read()
             mine, rest = state["resting_jobs"], state["rest"]
-            held = [j["id"] for j in rest["held"]] if rest else []
             if rest:
-                for i in held:
-                    if i not in mine:
-                        self._pause(i)
+                for j in rest["held"]:
+                    if j["id"] not in mine:
+                        self._pause(j["id"])
             else:
                 for i in mine:
                     self._wake(i, mine[i])
@@ -191,7 +204,7 @@ class Store:
                 paused_at = job.get("paused_at")
         except Exception as exc:  # noqa: BLE001
             log.warning("sabbath: could not pause %s: %s", job_id, exc)
-        with self.locked_state() as s:
+        with self.change() as s:
             if paused_at:
                 s["resting_jobs"][job_id] = {"paused_at": paused_at, "tries": 0}
             elif s["rest"]:  # the digest lists only what really rested
@@ -207,7 +220,7 @@ class Store:
         except Exception as exc:  # noqa: BLE001
             problem = str(exc)
             log.warning("sabbath: could not wake %s: %s", job_id, problem)
-        with self.locked_state() as s:
+        with self.change() as s:
             if problem and mark["tries"] + 1 < WAKE_TRIES:
                 s["resting_jobs"][job_id]["tries"] = mark["tries"] + 1
                 return
@@ -231,30 +244,25 @@ class Store:
         if run.returncode != 0 or result.get("error") or result.get("success") is False:
             raise RuntimeError(result.get("error") or "send failed")
 
-    def perform(self, actions: list) -> None:
-        """Send what the core asked for. Its pause and resume actions are carried out by ``settle_jobs``."""
-        for a in actions:
-            if a["type"] != "send":
-                continue
+    def perform(self, messages: list) -> None:
+        for m in messages:
             try:
-                self.send_to(a["target"], a["text"])
+                self.send_to(m["target"], m["text"])
             except Exception as exc:  # noqa: BLE001 - a dead channel must not stop the rest
                 log.warning("sabbath: send failed: %s", exc)
-                with self.locked_state() as s:
+                with self.change() as s:
                     core._log(s, time.time(), f"Could not send: {exc}")
-        if actions:
-            self.notify_desktop()
 
-    def _perform_now(self, actions: list) -> None:
+    def _perform_now(self, messages: list) -> None:
         """For a command or a click: jobs settle in the background, since each takes seconds."""
         threading.Thread(target=self.settle_jobs, name="sabbath-jobs", daemon=True).start()
-        self.perform(actions)
+        self.perform(messages)
 
     # --- the verbs, shared by the chat command and the Desktop page -----------------------
 
     def begin_now(self, seconds: float, kind: str = "now", here: str = "") -> str:
         now = time.time()
-        with self.locked_state() as s:
+        with self.change() as s:
             if s["rest"]:
                 return f"You're already resting, until {core.when(s, s['rest']['ends_at'], now)}."
             actions = core.begin(s, now, now + seconds, self.runnable_jobs(), kind=kind)
@@ -269,10 +277,10 @@ class Store:
                 f"Talk to me about anything but work; {hint}")
 
     def end_now(self, here: str = "") -> str:
-        with self.locked_state() as s:
+        with self.change() as s:
+            if not s["rest"]:
+                return "You weren't resting."
             actions = core.end(s, time.time(), early=True)
-        if not actions:
-            return "You weren't resting."
         actions, reply = _split_here(actions, here)
         self._perform_now(actions)
         return reply or "☀ Your rest is over. Welcome back."

@@ -4,7 +4,7 @@ Hermes Agent plugin: a weekly day of rest kept with your agent (goodnight, its c
 ## Commands
 - Check (before every commit and push): `./scripts/check.sh`
 - Dev: `ln -s "$PWD" ~/.hermes/plugins/sabbath && hermes plugins enable sabbath`
-- Deploy: push to main, then bump `sha` in the catalog entry PR (`docs/catalog-entry.yaml` → NousResearch/hermes-agent `plugin-catalog/sabbath.yaml`)
+- Deploy: push to main, then bump `sha` in the catalog entry PR (NousResearch/hermes-agent `plugin-catalog/sabbath.yaml`)
 
 ## Stack
 Python plugin SDK (`hermes_sdk`, Hermes >=1.1.0): no `register(ctx)`, no Hermes internals. After changing tools or hooks run `hermes plugins manifest .`. Nous catalog CI rejects non-SDK plugins from 2027-01-31.

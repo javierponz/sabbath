@@ -34,8 +34,7 @@ def on_turn(ctx: HookContext, event: TurnInput) -> AddContext | None:
         # Jobs you exempted and work handed to another agent have a task to finish, not a person to keep company.
         if event.platform == "cron" or ctx.session.cron or ctx.session.in_delegated_child(include_subprocesses=True):
             return None
-        with Store(ctx.services).locked_state() as s:
-            text = core.context(s, time.time())
+        text = core.context(Store(ctx.services).read(), time.time())
         return AddContext(text) if text else None
     except Exception as exc:  # noqa: BLE001 - never block a turn
         log.warning("sabbath context failed: %s", exc)
@@ -56,8 +55,7 @@ def _ticker(store: Store, stop: threading.Event) -> None:
                     except OSError:
                         stop.wait(TICK_SECONDS)
                         continue
-                with store.locked_state() as s:
-                    store.sync(s)
+                with store.change() as s:
                     actions = core.tick(s, time.time(), store.runnable_jobs)
                 store.perform(actions)
                 store.settle_jobs()
@@ -108,50 +106,41 @@ def _status(s: dict) -> str:
 @plugin.command("sabbath", "A weekly day of rest, kept with Hermes", args_hint="[status|here|now|try|end|ox|keep|stop]")
 def run(ctx: CommandContext, raw: str) -> str:
     store = Store(ctx.services)
-    parts = (raw or "").strip().split()
-    verb = parts[0].lower() if parts else "status"
-    rest = " ".join(parts[1:])
-    with store.locked_state() as s:
-        store.sync(s)
+    verb, _, rest = (raw.strip() or "status").partition(" ")
+    verb, rest = verb.lower(), rest.strip()
     if verb == "here":
         chat = _chat(ctx.session)
         if not chat:
             return "Send /sabbath here from the chat where you want Hermes to say goodnight (Telegram, Signal…)."
-        with store.locked_state() as s:
+        with store.change() as s:
             s["owner"]["channels"] = [chat]
             core._log(s, time.time(), f"Hermes will say goodnight on {chat.split(':')[0].capitalize()}.")
-        store.notify_desktop()
         return f"Got it. When your Sabbath begins and ends, I'll write to you here on {chat.split(':')[0].capitalize()}."
     if verb == "now":
         try:
             hours = float(rest) if rest else None
         except ValueError:
             return "Usage: /sabbath now [hours]"
-        with store.locked_state() as s:
-            hours = hours or s["hours"]
+        hours = hours or store.read()["hours"]
         return store.begin_now(max(0.1, min(72.0, hours)) * 3600, here=_chat(ctx.session))
     if verb == "try":
         return store.begin_now(core.TRY_SECONDS, kind="try", here=_chat(ctx.session))
     if verb == "end":
         return store.end_now(here=_chat(ctx.session))
     if verb == "ox":
-        with store.locked_state() as s:
+        with store.change() as s:
             out = core.ox(s, time.time(), rest)
-        store.notify_desktop()
         return out
     if verb in ("keep", "stop"):
-        with store.locked_state() as s:
+        with store.change() as s:
             s["keeping"] = verb == "keep"
             core._log(s, time.time(), "Weekly rest on." if s["keeping"] else "Weekly rest off.")
             out = _status(s)
-        store.notify_desktop()
         return out
     if verb == "doctor":
-        with store.locked_state() as s:
-            issues = doctor(s)
+        issues = doctor(store.read())
         return "All set." if not issues else "\n".join("• " + i for i in issues)
-    with store.locked_state() as s:
-        return _status(s) if verb in ("status", "") else USAGE
+    return _status(store.read()) if verb == "status" else USAGE
 
 
 # --- tools ----------------------------------------------------------------------------
@@ -165,17 +154,15 @@ def sabbath_set_aside(
     the rest. It comes back to them in the digest when the rest ends."""
     store = Store(ctx.services)
     try:
-        with store.locked_state() as s:
+        with store.change() as s:
             kept = core.set_aside(s, item, time.time())
     except ValueError as exc:
         return ToolError(str(exc))
-    store.notify_desktop()
     return {"set_aside": kept["text"], "note": "In the basket; it comes back in the digest."}
 
 
 @plugin.tool(emoji="🕯")
 def sabbath_status(ctx: ToolCall) -> dict:
     """Whether the user is resting now, until when, what is set aside, and their weekly rhythm."""
-    with Store(ctx.services).locked_state() as s:
-        v = core.public_view(s)
+    v = core.public_view(Store(ctx.services).read())
     return {k: v[k] for k in ("keeping", "rest", "window", "hours_rested")}
