@@ -16,7 +16,8 @@ sys.exit(f"desktop/plugin.js may only import the SDK and react: {bad}" if bad el
 PY
 
 if command -v hermes >/dev/null && hermes plugins validate --help >/dev/null 2>&1; then
-  hermes plugins validate . --install-deps
+  hermes plugins manifest . --check
+  hermes plugins validate . --install-deps --require-sdk
 else
   echo "(hermes not installed here: skipped 'hermes plugins validate')"
 fi

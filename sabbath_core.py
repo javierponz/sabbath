@@ -27,6 +27,7 @@ def new_state() -> dict:
         "tz": "",                               # IANA name; "" = the host's local time
         "keep_running": [],                     # cron job ids or names that never rest
         "rest": None,                           # the rest in progress
+        "resting_jobs": {},                     # job id -> {paused_at, tries}: what Sabbath paused and must wake
         "ended_window": 0.0,                    # start of a weekly window ended early (don't restart it)
         "history": [],
         "log": [],
@@ -112,11 +113,12 @@ def _keeps_running(state: dict, job: dict) -> bool:
 
 def begin(state: dict, now: float, ends_at: float, jobs: list, kind: str = "weekly") -> list:
     """Begin a rest: Hermes's own scheduled jobs rest too, and Hermes says goodnight on your channel.
-    ``jobs`` is Hermes's list of runnable cron jobs ({id, name, schedule})."""
+    ``jobs`` is Hermes's list of runnable cron jobs ({id, name, schedule, once}). One-time jobs keep running:
+    Hermes can't wake one whose moment has passed, so a paused reminder would be lost."""
     if state["rest"]:
         return []
     held = [{"id": j["id"], "name": j.get("name") or j["id"], "schedule": j.get("schedule", "")}
-            for j in jobs if j.get("id") and not _keeps_running(state, j)]
+            for j in jobs if j.get("id") and not j.get("once") and not _keeps_running(state, j)]
     state["rest"] = {"started_at": now, "ends_at": ends_at, "kind": kind, "held": held,
                      "basket": state.pop("loose_basket", []), "ox": [], "ox_until": 0.0}
     _log(state, now, f"Rest began ({kind}); {plural(len(held), 'scheduled job')} resting until {when(state, ends_at, now)}.")
